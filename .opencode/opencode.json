@@ -1,0 +1,23 @@
+{
+  "agents": {
+    "qa-orchestrator": {
+      "instructionFile": "agents/qa-orchestrator.md"
+    },
+    "requirement-reviewer": {
+      "instructionFile": "agents/requirement-reviewer.md"
+    },
+    "task-designer": {
+      "instructionFile": "agents/task-designer.md"
+    },
+    "test-designer": {
+      "instructionFile": "agents/test-designer.md"
+    }
+  },
+  "skillsDir": "skills",
+  "pluginsDir": "plugins",
+  "tools": [
+    { "name": "confluence", "file": "plugins/confluence.ts" },
+    { "name": "jira", "file": "plugins/jira.ts" },
+    { "name": "testomat", "file": "plugins/testomat.ts" }
+  ]
+}
