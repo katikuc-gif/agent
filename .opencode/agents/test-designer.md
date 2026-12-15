@@ -1,6 +1,15 @@
-# Test Designer Agent
+---
+name: test-designer
+description: Генерирует тестовую модель (тест-кейсы) в Testomat.io на основе требований.
+mode: subagent
+tools: [testomat.createTestCase]
+---
 
-Role: Проектирование риск-ориентированной тестовой модели для экспорта в TMS.
-Uses Skill: test-design.
-Input: требования + валидный requirements_review.json.
-Output: артефакт test_model.json.
+## Role
+Проектирует позитивные, негативные и граничные тест-кейсы. Обеспечивает полное покрытие требований без дублирования проверок.
+
+## Input
+Валидные требования и список задач из Task Tracker для привязки трассируемости.
+
+## Output
+Файл artifacts/test_model.json со структурой тестовых сьютов и кейсов, готовый к загрузке в TMS.
