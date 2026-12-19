@@ -11,7 +11,7 @@
   "license": "ISC",
   "type": "commonjs",
   "devDependencies": {
-    "@opencode/plugin": "^2.5.0",
+    "@opencode-ai/plugin": "latest",
     "@types/node": "^26.6.11",
     "ts-node": "^10.9.2",
     "typescript": "^7.0.2"
