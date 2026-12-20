@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import shutil
+import sys
 from pathlib import Path
 
 def resolve_opencode_cmd() -> list[str]:
@@ -39,19 +40,27 @@ def decode_output(raw_bytes: bytes) -> str:
             continue
     return raw_bytes.decode("utf-8", errors="replace")
 
-async def run_agent_for_case(case_id: str, requirements_text: str = "", requirements_url: str = "", artifacts_dir: Path = Path("artifacts/evals")):
-    """
-    Запускает агента opencode, передавая требования через прикреплённый файл (--file),
-    чтобы Windows cmd.exe не обрезал многострочный текст.
-    """
-    input_lines = [f"Eval Case ID: {case_id}"]
+async def run_agent_for_case(
+    case_id: str,
+    requirements_text: str = "",
+    requirements_url: str = "",
+    artifacts_dir: Path = Path("artifacts/evals"),
+):
+    prompt_parts = [
+        f"Выполни полный QA-пайплайн для кейса {case_id}.",
+        "Входные данные приведены ниже. Не ищи входной файл на диске — используй только предоставленный здесь текст:",
+        f"\nEval Case ID: {case_id}",
+    ]
+
     if requirements_url:
-        input_lines.append(f"Requirements URL: {requirements_url}")
+        prompt_parts.append(f"Requirements URL: {requirements_url}")
     if requirements_text:
-        input_lines.append(f"Requirements:\n{requirements_text}")
+        prompt_parts.append(f"Requirements:\n{requirements_text}")
+
+    full_prompt = "\n".join(prompt_parts)
 
     input_file = artifacts_dir / f"{case_id}_input.txt"
-    input_file.write_text("\n".join(input_lines), encoding="utf-8")
+    input_file.write_text(full_prompt, encoding="utf-8")
 
     base_cmd = resolve_opencode_cmd()
     cmd = [
@@ -60,9 +69,6 @@ async def run_agent_for_case(case_id: str, requirements_text: str = "", requirem
         "--agent",
         "qa-orchestrator",
         "--auto",
-        "--file",
-        str(input_file.resolve()),
-        f"Выполни полный QA-пайплайн для кейса {case_id} по требованиям из прикреплённого файла.",
     ]
 
     env = os.environ.copy()
@@ -74,12 +80,14 @@ async def run_agent_for_case(case_id: str, requirements_text: str = "", requirem
         try:
             result = await asyncio.create_subprocess_exec(
                 *cmd,
+                stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
                 env=env,
             )
             stdout, stderr = await asyncio.wait_for(
-                result.communicate(), timeout=600
+                result.communicate(input=full_prompt.encode("utf-8")),
+                timeout=600,
             )
             return {
                 "stdout": decode_output(stdout),
@@ -112,25 +120,35 @@ async def run_agent_for_case(case_id: str, requirements_text: str = "", requirem
     }
 
 async def main():
+    target_case = sys.argv[1] if len(sys.argv) > 1 else None
     eval_file = Path(__file__).parent.parent / "golden_dataset.json"
     cases = load_eval_cases(eval_file)
 
     artifacts_dir = Path("artifacts/evals")
     artifacts_dir.mkdir(parents=True, exist_ok=True)
+    report_path = Path("artifacts/eval_results.json")
 
-    results = []
-    for case in cases:
+    existing_results = {}
+    if target_case and report_path.exists():
+        for item in json.loads(report_path.read_text(encoding="utf-8")):
+            existing_results[item["case_id"]] = item
+
+    for i, case in enumerate(cases):
+        if target_case and case["id"] != target_case:
+            continue
+        if i > 0 and not target_case:
+            await asyncio.sleep(5)
         print(f"\n--- Running Eval Case: {case['id']} ---")
         req_text = case["input"].get("requirements_text", "")
         req_url = case["input"].get("requirements_url", "")
         result = await run_agent_for_case(case["id"], req_text, req_url, artifacts_dir)
 
-        results.append({
+        existing_results[case["id"]] = {
             "case_id": case["id"],
             "stdout": result["stdout"],
             "stderr": result["stderr"],
             "exit_code": result["exit_code"],
-        })
+        }
 
         log_path = artifacts_dir / f"{case['id']}_log.txt"
         with open(log_path, "w", encoding="utf-8") as log_f:
@@ -140,10 +158,10 @@ async def main():
 
         print(f"  Exit code: {result['exit_code']}")
 
-    report_path = Path("artifacts/eval_results.json")
+    ordered_results = [existing_results[c["id"]] for c in cases if c["id"] in existing_results]
     report_path.parent.mkdir(parents=True, exist_ok=True)
     with open(report_path, "w", encoding="utf-8") as f:
-        json.dump(results, f, ensure_ascii=False, indent=2)
+        json.dump(ordered_results, f, ensure_ascii=False, indent=2)
 
     print(f"\nAll done. Report saved to {report_path}")
 

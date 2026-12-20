@@ -1,4 +1,4 @@
-import { tool } from "@opencode/plugin"
+import { tool } from "@opencode-ai/plugin"
 
 const MAX_RETRIES = 3
 const RETRY_DELAY_MS = 2000
